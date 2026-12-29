@@ -4457,7 +4457,7 @@ mod tests {
 
         let result = pane.process_pty_bytes(pane_id, 0, b"\x1b[6;21H", &tx);
 
-        assert_eq!(result.render_delay, Some(Duration::from_millis(100)));
+        assert_eq!(result.render_delay, Some(CURSOR_POSITION_SETTLE));
         assert_eq!(
             pane.cursor_state()
                 .map(|cursor| (cursor.x, cursor.y, cursor.visible)),

@@ -253,10 +253,12 @@ fn same_cursor_position(left: TerminalCursorState, right: TerminalCursorState) -
     left.x == right.x && left.y == right.y
 }
 
-/// A cursor move that changes row, or jumps more than a couple of columns, is
-/// the shape of a redraw parking the cursor rather than an ordinary caret step.
-fn is_jump(settled: TerminalCursorState, current: TerminalCursorState) -> bool {
-    current.y != settled.y || current.x.abs_diff(settled.x) > 2
+/// Local patch: upstream returns true for a move that changes row or jumps more
+/// than two columns, and holds it for `CURSOR_POSITION_MAX_HOLD`. That delays
+/// every j and k in an editor, so all moves use `CURSOR_POSITION_SETTLE` here.
+/// See https://github.com/herdrdev/herdr/issues/5595.
+fn is_jump(_settled: TerminalCursorState, _current: TerminalCursorState) -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -370,6 +372,21 @@ mod tests {
     }
 
     #[test]
+    fn cursor_settle_row_change_uses_the_normal_window() {
+        let now = Instant::now();
+        let mut settle = CursorPositionSettleState::default();
+        let next = cursor(4, 11, true, 0);
+        settle.observe(Some(cursor(4, 10, true, 0)), now);
+        settle.observe(Some(next), now + Duration::from_millis(1));
+
+        assert_eq!(settle.render_delay(), Some(CURSOR_POSITION_SETTLE));
+        assert_eq!(
+            settle.reported_cursor(Some(next), now + Duration::from_millis(21)),
+            Some(next)
+        );
+    }
+
+    #[test]
     fn cursor_settle_keeps_previous_caret_during_next_system_conpty_redraw() {
         let now = Instant::now();
         let caret = cursor(2, 12, true, 0);
@@ -399,6 +416,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "local patch: row changes no longer use the long hold"]
     fn cursor_settle_recovers_from_a_late_restore_during_continuous_redraws() {
         let now = Instant::now();
         let caret = cursor(6, 9, true, 0);
@@ -709,6 +727,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "local patch: row changes no longer use the long hold"]
     fn cursor_settle_does_not_publish_a_jump_before_the_max_hold() {
         let now = Instant::now();
         let mut settle = CursorPositionSettleState::default();
