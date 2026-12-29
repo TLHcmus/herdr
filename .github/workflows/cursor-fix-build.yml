@@ -31,8 +31,26 @@ jobs:
       - uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
         with:
           version: 0.16.0
+      # Herdr runs its tests with nextest, one process per test, because some change shared settings
+      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+        with:
+          tool: cargo-nextest
       - name: Run the cursor tests
-        run: cargo test --locked --target x86_64-pc-windows-msvc -p herdr -- cursor_
+        shell: pwsh
+        run: |
+          $env:NO_COLOR = "1"
+          cargo nextest run --locked --target x86_64-pc-windows-msvc --no-fail-fast -E 'test(cursor_)' 2>&1 |
+            ForEach-Object { "$_" } | Tee-Object -FilePath test.log
+          $code = $LASTEXITCODE
+          $summary = (Select-String -Path test.log -Pattern '^\s*Summary').Line
+          Write-Host "::notice title=Cursor tests::$summary"
+          if ($code -ne 0) {
+            # Annotations can be read without signing in, unlike the log
+            $lines = Select-String -Path test.log -Pattern '^\s*(FAIL|TRY|SIGABRT) |panicked at|^error(\[|:)|^\s*(left|right):'
+            $text = ($lines.Line | Select-Object -Unique -First 40) -join '%0A'
+            Write-Host "::error title=Failed cursor tests::$text"
+          }
+          exit $code
 
   build:
     runs-on: windows-2022
