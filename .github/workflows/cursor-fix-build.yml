@@ -1,0 +1,79 @@
+# Personal build of Herdr for Windows without the long cursor hold.
+# Follows the Windows steps of release.yml. Publishes nothing: download the zip from the run's page.
+name: Cursor fix build
+
+on:
+  push:
+    branches: [cursor-fix]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  LIBGHOSTTY_VT_OPTIMIZE: ReleaseFast
+  LIBGHOSTTY_VT_SIMD: 'true'
+
+jobs:
+  # Runs beside the build, so a failing test does not hide a build problem
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
+        with:
+          toolchain: 1.96.1
+          targets: x86_64-pc-windows-msvc
+      - uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        with:
+          version: 0.16.0
+      - name: Run the cursor tests
+        run: cargo test --locked --target x86_64-pc-windows-msvc -p herdr -- cursor_
+
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
+        with:
+          toolchain: 1.96.1
+          targets: x86_64-pc-windows-msvc
+      - uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
+        with:
+          version: 0.16.0
+
+      - name: Build
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = Join-Path $env:RUNNER_TEMP "herdr-windows-x86_64"
+          .\scripts\package_windows_conpty.ps1 `
+            -HerdrExe target\x86_64-pc-windows-msvc\release\herdr.exe `
+            -PackagePath (Join-Path $env:RUNNER_TEMP "Microsoft.Windows.Console.ConPTY.nupkg") `
+            -StageDir $stage `
+            -OutputPath herdr-windows-x86_64.zip
+          & (Join-Path $stage "herdr.exe") --version
+          Get-FileHash herdr-windows-x86_64.zip, (Join-Path $stage "herdr.exe") | Format-List
+
+      - name: Open a pane with the packaged build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\scripts\windows_smoke_conpty_path.ps1 `
+            -ExePath (Join-Path $env:RUNNER_TEMP "herdr-windows-x86_64\herdr.exe") `
+            -Session "cursor-fix-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: herdr-windows-x86_64-cursor-fix
+          path: herdr-windows-x86_64.zip
