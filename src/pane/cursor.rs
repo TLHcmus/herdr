@@ -517,7 +517,9 @@ mod tests {
     #[test]
     fn cursor_settle_caps_hold_even_without_another_observation() {
         let now = Instant::now();
-        for step in [10, 30] {
+        // Moves 10 ms apart never go quiet, so the max hold ends them. Moves 30 ms
+        // apart each settle, so the last one shows after its own normal window.
+        for (step, shown_at) in [(10, 101), (30, 111)] {
             let mut settle = CursorPositionSettleState::default();
             settle.observe(Some(cursor(0, 0, true, 0)), now);
             for ms in (1..=91).step_by(step) {
@@ -529,7 +531,7 @@ mod tests {
             assert_eq!(
                 settle.reported_cursor(
                     Some(cursor(91, 1, true, 0)),
-                    now + Duration::from_millis(101)
+                    now + Duration::from_millis(shown_at)
                 ),
                 Some(cursor(91, 1, true, 0))
             );
